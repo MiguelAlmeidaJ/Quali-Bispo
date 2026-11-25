@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   FiActivity, FiBarChart2, FiChevronLeft, FiChevronRight,
   FiClipboard, FiDollarSign, FiFileText, FiLogOut,
-  FiMenu, FiSearch, FiUsers, FiAlertCircle, FiCreditCard, FiX, FiSettings, FiShield, FiUserPlus,
+  FiMenu, FiSearch, FiUsers, FiCreditCard, FiX, FiSettings, FiShield, FiUserPlus,
 } from "react-icons/fi";
 import { FaRegHospital } from "react-icons/fa";
 import { Brand } from "./Brand";
@@ -12,7 +12,7 @@ import type { IconType } from "react-icons";
 
 export type AdminView =
   | "dashboard" | "validate" | "clients" | "payments"
-  | "attendances" | "pricing" | "partners" | "reports" | "cards" | "depara"
+  | "attendances" | "pricing" | "partners" | "reports" | "cards"
   | "settings" | "dev-users" | "dev-audit" | "dev-settings";
 type User = { name: string; role: "DEV" | "ADMIN" | "PARTNER" };
 
@@ -28,7 +28,6 @@ const items: MenuItem[] = [
   { view: "dashboard", label: "Painel", icon: FiBarChart2, adminOnly: true },
   { view: "validate", label: "Validar CPF", icon: FiSearch },
   { view: "clients", label: "Clientes", icon: FiUsers, adminOnly: true },
-  { view: "depara", label: "De-para de clientes", icon: FiAlertCircle, adminOnly: true },
   { view: "payments", label: "Inadimplência", icon: FiDollarSign, adminOnly: true },
   { view: "attendances", label: "Atendimentos", icon: FiActivity },
   { view: "pricing", label: "Tabela de valores", icon: FiClipboard },

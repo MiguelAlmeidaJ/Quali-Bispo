@@ -8,7 +8,6 @@ import {PlaceholderPage} from "../screens/PlaceholderPage";
 import {PartnersPage} from "../screens/PartnersPage";
 import {CatalogPage} from "../screens/CatalogPage";
 import {FinancePage} from "../screens/FinancePage";
-import {CustomerReviewPage} from "../screens/CustomerReviewPage";
 import {AttendancesPage} from "../screens/AttendancesPage";
 import {ReportsPage} from "../screens/ReportsPage";
 import {CardsPage} from "../screens/CardsPage";
@@ -19,6 +18,7 @@ import {AuditPage} from "../screens/dev/AuditPage";
 import {SettingsPage} from "../screens/dev/SettingsPage";
 import type {User} from "../types/admin";
 
+function legacySafeView(view:string|null):AdminView|null { return view==="depara"?"clients":view as AdminView|null; }
 const privileged = new Set<AdminView>(["dev-users","dev-audit","dev-settings"]);
 const partnerViews = new Set<AdminView>(["validate","attendances","pricing"]);
 export function AdminApp({customerRoute,initialView}:{customerRoute?:{mode:"new"}|{mode:"edit";id:string};initialView?:AdminView}){
@@ -30,7 +30,7 @@ export function AdminApp({customerRoute,initialView}:{customerRoute?:{mode:"new"
  useEffect(()=>{
    fetch("/admin/api/session",{cache:"no-store"})
      .then(r=>r.ok?r.json():null)
-     .then(data=>{if(data?.user){setUser(data.user);setView(customerRoute?"clients":data.user.role==="PARTNER"?"validate":initialView||(new URLSearchParams(window.location.search).get("view") as AdminView)||"dashboard");}})
+     .then(data=>{if(data?.user){setUser(data.user);setView(customerRoute?"clients":data.user.role==="PARTNER"?"validate":initialView||(legacySafeView(new URLSearchParams(window.location.search).get("view")))||"dashboard");}})
      .catch(()=>{})
      .finally(()=>setLoading(false));
  },[]);
@@ -38,7 +38,7 @@ export function AdminApp({customerRoute,initialView}:{customerRoute?:{mode:"new"
    try {await fetch("/admin/api/session",{method:"DELETE"});} finally {setUser(null);setAttendanceCustomer(null);setView("dashboard");}
  }
  if(loading)return <div className="splash">Carregando painel Quali...</div>;
- if(!user)return <Login onLogin={u=>{setUser(u);setView(customerRoute?"clients":u.role==="PARTNER"?"validate":initialView||(new URLSearchParams(window.location.search).get("view") as AdminView)||"dashboard");}}/>;
+ if(!user)return <Login onLogin={u=>{setUser(u);setView(customerRoute?"clients":u.role==="PARTNER"?"validate":initialView||(legacySafeView(new URLSearchParams(window.location.search).get("view")))||"dashboard");}}/>;
  const allowedView:AdminView = user.role==="PARTNER"&&!partnerViews.has(view)?"validate":user.role!=="DEV"&&privileged.has(view)?"dashboard":view;
  return <div className={`app-layout ${collapsed?"sidebar-collapsed":""}`}>
    <Sidebar user={user} view={allowedView} setView={next=>{setAttendanceCustomer(null);if(customerRoute){window.location.assign(`/admin/?view=${next}`);}else setView(next);}} logout={logout} collapsed={collapsed} setCollapsed={setCollapsed}/>
@@ -55,7 +55,6 @@ export function AdminApp({customerRoute,initialView}:{customerRoute?:{mode:"new"
       allowedView==="pricing"?(user.role==="PARTNER"?<CatalogPage readonly/>:<BillingSettingsPage/>):
       allowedView==="settings"&&user.role!=="PARTNER"?<BillingSettingsPage/>:
       allowedView==="clients"&&user.role!=="PARTNER"?<FinancePage type="customers"/>:
-      allowedView==="depara"&&user.role!=="PARTNER"?<CustomerReviewPage/>:
       allowedView==="payments"&&user.role!=="PARTNER"?<FinancePage type="issues"/>:
       allowedView==="dev-users"&&user.role==="DEV"?<AdminUsersPage/>:
       allowedView==="dev-audit"&&user.role==="DEV"?<AuditPage/>:
