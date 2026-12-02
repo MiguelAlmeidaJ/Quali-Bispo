@@ -179,6 +179,41 @@ export class FinanceController {
     throw error;
    }
   }
+  if(Object.keys(input).length===1&&Object.prototype.hasOwnProperty.call(input,"birthDateCorrection")){
+   const correction=input.birthDateCorrection;
+   if(!correction||typeof correction!=="object"||Array.isArray(correction))
+    throw new HttpException("Correção de nascimento inválida.",400);
+   const data=correction as Record<string,unknown>;
+   const birthDate=parseCustomerPayload({name:previous.name,status:previous.status,birthDate:data.birthDate}).birthDate;
+   if(!birthDate)throw new HttpException("Informe a data de nascimento.",400);
+   const oldBirth=previous.birthDate?.toISOString().slice(0,10)||null;
+   if(data.previousBirthDate!==oldBirth)
+    throw new HttpException("O cadastro foi alterado. Recarregue a página.",409);
+   if(birthDate.toISOString().slice(0,10)===oldBirth)
+    throw new HttpException("A data informada é igual à cadastrada.",400);
+   try{return await db.$transaction(async tx=>{
+    const record=await tx.financeCustomer.findUniqueOrThrow({where:{id}});
+    if(record.updatedAt.getTime()!==previous.updatedAt.getTime())
+     throw new HttpException("O cadastro foi alterado. Recarregue a página.",409);
+    let newCard=record.cardNumber;
+    if(record.cardNumber){
+     if(!record.cpfLast4||record.cpfLast4.length!==4)
+      throw new HttpException("CPF insuficiente para reemitir o cartão.",409);
+     newCard=await nextCardNumber(tx,record.createdAt,birthDate,record.cpfLast4);
+    }
+    const updated=await tx.financeCustomer.updateMany({where:{id,updatedAt:record.updatedAt,cardNumber:record.cardNumber,birthDate:record.birthDate},
+     data:{birthDate,...(record.cardNumber?{cardNumber:newCard}:{})}});
+    if(updated.count!==1)throw new HttpException("O cadastro foi alterado. Recarregue a página.",409);
+    await tx.auditLog.create({data:{actorId:actor.id,action:"FINANCE_CUSTOMER_BIRTH_DATE_CORRECTED",
+     entityType:"FinanceCustomer",entityId:id,metadata:{previousBirthDate:oldBirth,newBirthDate:birthDate.toISOString().slice(0,10),
+      oldCardNumber:record.cardNumber,newCardNumber:newCard,cardReissued:!!record.cardNumber}}});
+    return tx.financeCustomer.findUniqueOrThrow({where:{id},select:customerFields});
+   });}catch(error){
+    if(error instanceof Error&&"code" in error&&error.code==="P2002")
+     throw new HttpException("Número de cartão já cadastrado.",409);
+    throw error;
+   }
+  }
   if(Object.keys(input).length===1&&Object.prototype.hasOwnProperty.call(input,"status")){
    const status=input.status;
    if(!validStatus(status))throw new HttpException("Situação inválida",400);
@@ -219,7 +254,7 @@ export class FinanceController {
    if(plan&&existingDependents>plan.maxDependents)
     throw new HttpException("O novo cartão não comporta os dependentes existentes.",409);
    if(input.dependents!==undefined&&!plan)throw new HttpException("Selecione um tipo de cartão antes de incluir dependentes.",400);
-   const record=await tx.financeCustomer.update({where:{id},data:{
+   const record=await tx.financeCustomer.update({where:{id,updatedAt:previous.updatedAt},data:{
     name:payload.name,invoice:payload.invoice,birthDate:payload.birthDate,dueDay:payload.dueDay,
     ...(partnerId?{partnerId}:{}),
     ...(plan?{cardPlanId:plan.id,planType:plan.name,amountCents:plan.priceCents}:
@@ -234,6 +269,8 @@ export class FinanceController {
   });}catch(error){
    if(error instanceof Error&&"code" in error&&error.code==="P2002")
     throw new HttpException("CPF ou número de cartão já cadastrado.",409);
+   if(error instanceof Error&&"code" in error&&error.code==="P2025")
+    throw new HttpException("O cadastro foi alterado. Recarregue a página.",409);
    throw error;
   }
  }
