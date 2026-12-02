@@ -33,6 +33,8 @@ export function CustomerFormPage({id}:{id?:string}){
  const [changingBenefit,setChangingBenefit]=useState(false);
  const [cpfUnlocked,setCpfUnlocked]=useState(false),[cpfSaving,setCpfSaving]=useState(false);
  const [cpfSuccess,setCpfSuccess]=useState("");
+ const [birthUnlocked,setBirthUnlocked]=useState(false),[birthSaving,setBirthSaving]=useState(false);
+ const [birthSuccess,setBirthSuccess]=useState("");
  useEffect(()=>{
   const controller=new AbortController();
   Promise.all([
@@ -103,6 +105,25 @@ export function CustomerFormPage({id}:{id?:string}){
   }catch(e){setError(e instanceof Error?e.message:"Erro ao corrigir CPF.");}
   finally{setCpfSaving(false);}
  }
+ async function saveBirthDate(){
+  if(!id||!original||!birthUnlocked||birthSaving||saving||cpfSaving||changingBenefit)return;
+  if(!form.birthDate||form.birthDate===(original.birthDate?.slice(0,10)||"")){
+   setError("Informe uma nova data de nascimento.");return;
+  }
+  setBirthSaving(true);setError("");setBirthSuccess("");
+  try{
+   const r=await fetch(`/admin/api/finance/customers/${id}`,{
+    method:"PATCH",credentials:"same-origin",headers:{"content-type":"application/json"},
+    body:JSON.stringify({birthDateCorrection:{birthDate:form.birthDate,previousBirthDate:original.birthDate?.slice(0,10)||null}})});
+   const result=await r.json();
+   if(!r.ok)throw new Error(result.message||result.error||"Não foi possível corrigir o nascimento.");
+   const record=result as CustomerRecord;
+   setOriginal(record);setForm(current=>({...current,birthDate:record.birthDate?.slice(0,10)||""}));
+   setBirthUnlocked(false);
+   setBirthSuccess("Data de nascimento atualizada."+(record.cardNumber!==original.cardNumber?" Novo cartão gerado.":""));
+  }catch(e){setError(e instanceof Error?e.message:"Erro ao corrigir nascimento.");}
+  finally{setBirthSaving(false);}
+ }
  async function changeBenefit(){
   if(!original||!id)return;
   const next=!original.benefitActive;
@@ -125,7 +146,9 @@ export function CustomerFormPage({id}:{id?:string}){
   setDependents(current=>current.map((item,i)=>i===index?{...item,[key]:value}:item));
  }
  async function submit(event:React.FormEvent){
-  event.preventDefault();setError("");
+  event.preventDefault();
+  if(birthUnlocked||birthSaving||cpfUnlocked||cpfSaving)return;
+  setError("");
   if(!editing&&!form.cardPlanId){setError("Selecione um tipo de cartão.");return;}
   if(!form.partnerId&&!editing){setError("Selecione a unidade credenciada do cliente.");return;}
   if(!form.partnerId&&editing&&original?.partnerId){setError("Mantenha uma unidade credenciada.");return;}
@@ -182,7 +205,7 @@ export function CustomerFormPage({id}:{id?:string}){
         placeholder="000.000.000-00"
         onChange={e=>{update("cpf",formatCpf(e.target.value));setCpfChecks(v=>({...v,holder:""}));}}/>
        {editing&&!cpfUnlocked&&<button type="button" className="customer-cpf-edit" title="Habilitar correção de CPF"
-        aria-label="Habilitar correção de CPF" disabled={saving||cpfSaving}
+        aria-label="Habilitar correção de CPF" disabled={saving||cpfSaving||birthUnlocked||birthSaving||changingBenefit}
         onClick={()=>{setCpfUnlocked(true);setCpfSuccess("");setForm(old=>({...old,cpf:""}));}}>
         <FiEdit2 size={17}/><span>Editar</span></button>}
        {editing&&cpfUnlocked&&<>
@@ -198,8 +221,25 @@ export function CustomerFormPage({id}:{id?:string}){
       {cpfSuccess&&<small className="customer-cpf-success" role="status">{cpfSuccess}</small>}
      </label>
      <label><span className="customer-field-title">Data de nascimento {!editing&&<em>*</em>}</span>
-      <input type="date" required={!editing} disabled={!!original?.cardNumber} value={form.birthDate}
-       max={new Date().toISOString().slice(0,10)} onChange={e=>update("birthDate",e.target.value)}/></label>
+      <div className="customer-sensitive-field">
+       <input type="date" required={!editing||birthUnlocked} readOnly={editing&&!birthUnlocked}
+        disabled={birthSaving||saving} aria-label="Data de nascimento do titular" value={form.birthDate}
+        min="1900-01-01" max={new Date().toISOString().slice(0,10)} onChange={e=>update("birthDate",e.target.value)}/>
+       {editing&&!birthUnlocked&&<button type="button" className="customer-cpf-edit"
+        aria-label="Habilitar correção da data de nascimento" disabled={saving||cpfUnlocked||cpfSaving||changingBenefit}
+        onClick={()=>{if(window.confirm("A alteração na data de nascimento resulta na geração de um novo cartão para o cliente.")){setBirthUnlocked(true);setBirthSuccess("");setError("");}}}>
+        <FiEdit2 size={17}/><span>Editar</span></button>}
+       {editing&&birthUnlocked&&<>
+        <button type="button" className="customer-cpf-save" disabled={birthSaving||!form.birthDate||form.birthDate===(original?.birthDate?.slice(0,10)||"")}
+         onClick={()=>void saveBirthDate()}><FiSave size={16}/><span>{birthSaving?"Salvando":"Salvar data"}</span></button>
+        <button type="button" className="customer-cpf-close" aria-label="Cancelar edição da data de nascimento"
+         disabled={birthSaving} onClick={()=>{setBirthUnlocked(false);update("birthDate",original?.birthDate?.slice(0,10)||"");}}><FiX size={17}/></button>
+       </>}
+      </div>
+      {editing&&!birthUnlocked&&<small className="customer-cpf-lock"><FiLock size={13}/> Data protegida. Utilize Editar para corrigir o cadastro.</small>}
+      {editing&&birthUnlocked&&<small className="customer-cpf-warning">Salve a data separadamente. O cartão emitido será substituído.</small>}
+      {birthSuccess&&<small className="customer-cpf-success" role="status">{birthSuccess}</small>}
+     </label>
      <label className="wide"><span className="customer-field-title">Unidade credenciada {!editing&&<em>*</em>}</span>
       <select value={form.partnerId} required={!editing||!!original?.partnerId} disabled={loadingOptions||saving}
        onChange={e=>update("partnerId",e.target.value)}>
@@ -258,12 +298,12 @@ export function CustomerFormPage({id}:{id?:string}){
        {original.benefitActive?"Benefício ativo":"Benefício cancelado"}</strong>
        {original.benefitCancelReason&&!original.benefitActive?` · Motivo: ${original.benefitCancelReason}`:""}</p>
       <small>Cancelamento não apaga os dados nem os cartões de titular ou dependentes. Acesso e atendimentos serão bloqueados.</small></div>
-     <button type="button" disabled={changingBenefit||saving} className={original.benefitActive?"customer-benefit-cancel":"customer-benefit-restore"}
+     <button type="button" disabled={changingBenefit||saving||birthUnlocked||birthSaving||cpfUnlocked||cpfSaving} className={original.benefitActive?"customer-benefit-cancel":"customer-benefit-restore"}
       onClick={()=>void changeBenefit()}>{changingBenefit?"Atualizando...":original.benefitActive?"Cancelar benefício da família":"Reativar benefício da família"}</button>
     </section>}
     {error&&<p className="notice error" role="alert">{error}</p>}
     <footer className="customer-editor-footer"><button type="button" className="customer-cancel" onClick={returnToClients} disabled={saving}>Cancelar</button>
-     <button type="submit" className="customer-submit" disabled={saving||cpfSaving||cpfUnlocked||loadingOptions||Object.values(cpfChecks).some(value=>value.includes("já possui"))}><FiCheck/> {saving?"Salvando...":editing?"Salvar alterações":"Cadastrar cliente"}</button></footer>
+     <button type="submit" className="customer-submit" disabled={saving||cpfSaving||cpfUnlocked||birthUnlocked||birthSaving||loadingOptions||Object.values(cpfChecks).some(value=>value.includes("já possui"))}><FiCheck/> {saving?"Salvando...":editing?"Salvar alterações":"Cadastrar cliente"}</button></footer>
    </form>}
  </div>;
 }
