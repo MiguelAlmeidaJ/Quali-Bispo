@@ -25,7 +25,7 @@ export function AdminApp({customerRoute,initialView}:{customerRoute?:{mode:"new"
  const[user,setUser]=useState<User|null>(null);
  const[loading,setLoading]=useState(true);
  const[view,setView]=useState<AdminView>(initialView||"dashboard");
- const[attendanceCustomer,setAttendanceCustomer]=useState<{id:string;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null}|null>(null);
+ const[attendanceCustomer,setAttendanceCustomer]=useState<{id:string;dependentId?:string|null;holderName?:string|null;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null}|null>(null);
  const[collapsed,setCollapsed]=useState(false);
  useEffect(()=>{
    fetch("/admin/api/session",{cache:"no-store"})
