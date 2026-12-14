@@ -6,11 +6,11 @@ import {CatalogModal} from "./CatalogPage";
 
 type Partner={id:string;name:string};
 type Service={id:string;name:string;category:string;group:string;normalPriceCents:number;qualiPriceCents:number};
-type Customer={id:string;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null};
+type Customer={id:string;dependentId?:string|null;holderName?:string|null;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null};
 type Attendance={
  id:string;customerId:string;partnerId:string;catalogItemId:string;serviceName:string;serviceType:string;
  fullPriceCents:number;chargedCents:number;performedAt:string;
- customer:{name:string};partner:{name:string};registeredBy:{name:string;role:string};
+ customer:{name:string};dependent?:{name:string}|null;partner:{name:string};registeredBy:{name:string;role:string};
 };
 type AttendanceResult={
  items:Attendance[];total:number;page:number;pageSize:number;
@@ -31,7 +31,8 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
 }){
  const [query,setQuery]=useState(initialCustomer?.name||"");
  const [customers,setCustomers]=useState<Customer[]>(initialCustomer?[initialCustomer]:[]);
- const [customerId,setCustomerId]=useState(initialCustomer?.id||"");
+ const [customerId,setCustomerId]=useState(initialCustomer?.dependentId||initialCustomer?.id||"");
+ const customerKey=(item:Customer)=>item.dependentId||item.id;
  const [partnerId,setPartnerId]=useState(options.userPartnerId||options.partners[0]?.id||"");
  const [serviceId,setServiceId]=useState("");
  const [serviceSearch,setServiceSearch]=useState("");
@@ -59,15 +60,15 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
  },[busy,onClose,quick,serviceOpen]);
  async function submit(event:React.FormEvent){
   event.preventDefault();setError("");
-  const selected=customers.find(item=>item.id===customerId)||
-   (initialCustomer?.id===customerId?initialCustomer:null);
+  const selected=customers.find(item=>customerKey(item)===customerId)||
+   (initialCustomer&&customerKey(initialCustomer)===customerId?initialCustomer:null);
   if(!service){setError("Selecione um serviço do catálogo.");return;}
   if(!selected){setError("Selecione um cliente na pesquisa.");return;}
   if(selected.status!=="PAID"){setError("O cliente precisa estar com situação Pago para registrar um atendimento.");return;}
   setBusy(true);
   try{
    await read("/admin/api/attendances",{method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({customerId,partnerId,catalogItemId:serviceId,performedAt:dateValue})});
+    body:JSON.stringify({customerId:selected.id,dependentId:selected.dependentId||null,partnerId,catalogItemId:serviceId,performedAt:dateValue})});
    await onSaved();onClose();
   }catch(err){setError(err instanceof Error?err.message:"Não foi possível registrar");}
   finally{setBusy(false);}
@@ -84,9 +85,9 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
       onChange={e=>{setQuery(e.target.value);setCustomerId("");setError("");}} autoComplete="off"/></div>
     </label>
     {query.length>=2&&<div className="attendance-customer-results">
-     {customers.map(customer=><button key={customer.id} type="button" className={customerId===customer.id?"selected":""}
-      onClick={()=>setCustomerId(customer.id)}>
-       <span><b>{customer.name}</b><small>CPF final {customer.cpfLast4||"não disponível"} · {customer.partner?.name||"Sem unidade de cadastro"}</small></span>
+     {customers.map(customer=><button key={customerKey(customer)} type="button" className={customerId===customerKey(customer)?"selected":""}
+      onClick={()=>setCustomerId(customerKey(customer))}>
+       <span><b>{customer.name}</b><small>{customer.dependentId?`Dependente de ${customer.holderName||"titular"} · `:"Titular · "}CPF final {customer.cpfLast4||"não disponível"} · {customer.partner?.name||"Sem unidade de cadastro"}</small></span>
        <strong className={customer.status==="PAID"?"allowed":"blocked"}>{customer.status==="PAID"?"Pago":"Revisar situação"}</strong>
       </button>)}
      {customers.length===0&&<p>Nenhum cliente encontrado.</p>}
@@ -145,7 +146,7 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
  const records=result?.items||[],summary=result?.summary;
  const isPartner=user.role==="PARTNER";
  async function voidItem(item:Attendance){
-  if(!window.confirm(`Cancelar o atendimento de ${item.customer.name}? O histórico será preservado.`))return;
+  if(!window.confirm(`Cancelar o atendimento de ${(item.dependent?.name||item.customer.name)}? O histórico será preservado.`))return;
   const reason=window.prompt("Informe o motivo do cancelamento (mínimo 5 caracteres):");
   if(!reason||reason.trim().length<5)return;
   try{await read(`/admin/api/attendances/${item.id}/void`,{
@@ -165,7 +166,7 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
     const batch=await read<AttendanceResult>(`/admin/api/attendances?${q}`);items.push(...batch.items);
    }
    const rows=[["Data","Beneficiário","Tipo","Parceiro","Serviço","Valor cheio","Cobrado","Economia","Registrado por"],
-    ...items.map(item=>[date(item.performedAt),item.customer.name,item.serviceType,item.partner.name,item.serviceName,
+    ...items.map(item=>[date(item.performedAt),(item.dependent?.name||item.customer.name),item.serviceType,item.partner.name,item.serviceName,
      (item.fullPriceCents/100).toFixed(2),(item.chargedCents/100).toFixed(2),
      ((item.fullPriceCents-item.chargedCents)/100).toFixed(2),item.registeredBy.name])];
    const csv="\uFEFF"+rows.map(row=>row.map(csvValue).join(";")).join("\r\n");
@@ -180,7 +181,7 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
   <div className="attendance-heading"><div><h1>Atendimentos</h1><p>Uso dos benefícios na rede credenciada</p></div>
    <div className="attendance-heading-actions">
     <button className="attendance-export" type="button" disabled={exporting||!result?.total} onClick={()=>void exportCsv()}><FiDownload/> {exporting?"Exportando...":"Exportar CSV"}</button>
-    <button className="attendance-new" type="button" disabled={!options?.partners.length||(isPartner&&!options.services.length)} onClick={()=>{setInitialCustomer(null);setModal(true);}}><FiPlus/> Novo atendimento</button>
+    <button className="attendance-new" type="button" disabled={!options?.partners.length} onClick={()=>{setInitialCustomer(null);setModal(true);}}><FiPlus/> Novo atendimento</button>
    </div>
   </div>
   <div className="attendance-filters">
@@ -199,7 +200,7 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
     <div className="attendance-table-scroll"><table className="attendance-table">
      <thead><tr><th>DATA</th><th>BENEFICIÁRIO</th><th>TIPO</th><th>PARCEIRO</th><th>SERVIÇO</th><th>VALOR CHEIO</th><th>COBRADO</th><th>ECONOMIA</th><th>REGISTRADO POR</th>{!isPartner&&<th>AÇÕES</th>}</tr></thead>
      <tbody>{records.map(item=><tr key={item.id}>
-      <td>{date(item.performedAt)}</td><td><strong>{item.customer.name}</strong></td><td>{item.serviceType}</td><td>{item.partner.name}</td><td>{item.serviceName}</td>
+      <td>{date(item.performedAt)}</td><td><strong>{(item.dependent?.name||item.customer.name)}</strong></td><td>{item.serviceType}</td><td>{item.partner.name}</td><td>{item.serviceName}</td>
       <td>{money(item.fullPriceCents)}</td><td>{money(item.chargedCents)}</td><td className="attendance-green">{money(item.fullPriceCents-item.chargedCents)}</td>
       <td>{item.registeredBy.name}</td>{!isPartner&&<td><button type="button" className="attendance-void" onClick={()=>void voidItem(item)}>Cancelar</button></td>}
      </tr>)}</tbody>
@@ -215,6 +216,6 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
    <span>Economia aos associados <b className="attendance-green">{money(summary?.savingsCents||0)}</b></span>
    <span>Consultas (contam no limite) <b>{summary?.consultations||0}</b></span>
   </div>
-  {modal&&options&&<AttendanceModal options={options} canCreate={!isPartner} onServiceCreated={service=>setOptions(previous=>previous?{...previous,services:[...previous.services.filter(s=>s.id!==service.id),service]}:previous)} onClose={()=>{setModal(false);setInitialCustomer(null);}} onSaved={refresh} initialCustomer={initialCustomer}/>}
+  {modal&&options&&<AttendanceModal options={options} canCreate={true} onServiceCreated={service=>setOptions(previous=>previous?{...previous,services:[...previous.services.filter(s=>s.id!==service.id),service]}:previous)} onClose={()=>{setModal(false);setInitialCustomer(null);}} onSaved={refresh} initialCustomer={initialCustomer}/>}
  </div>;
 }
