@@ -12,7 +12,7 @@ import type { IconType } from "react-icons";
 
 export type AdminView =
   | "dashboard" | "validate" | "clients" | "payments"
-  | "attendances" | "pricing" | "partners" | "reports" | "cards"
+  | "attendances" | "services" | "pricing" | "partners" | "reports" | "cards"
   | "settings" | "dev-users" | "dev-audit" | "dev-settings";
 type User = { name: string; role: "DEV" | "ADMIN" | "PARTNER" };
 
@@ -30,6 +30,7 @@ const items: MenuItem[] = [
   { view: "clients", label: "Clientes", icon: FiUsers, adminOnly: true },
   { view: "payments", label: "Inadimplência", icon: FiDollarSign, adminOnly: true },
   { view: "attendances", label: "Atendimentos", icon: FiActivity },
+  { view: "services", label: "Serviços e procedimentos", icon: FiClipboard, adminOnly: true },
   { view: "pricing", label: "Tabela de valores", icon: FiClipboard },
   { view: "partners", label: "Rede credenciada", icon: FaRegHospital, adminOnly: true },
   { view: "reports", label: "Relatórios", icon: FiFileText, adminOnly: true },

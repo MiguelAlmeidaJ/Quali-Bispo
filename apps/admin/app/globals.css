@@ -691,3 +691,36 @@
 .customer-editor-grid .customer-cpf-warning{color:#a46b21;font-weight:700;line-height:1.55}
 .customer-editor-grid .customer-cpf-success{color:#198046;font-weight:700}
 @media(max-width:560px){.customer-sensitive-field{flex-wrap:wrap}.customer-sensitive-field input{flex-basis:100%}}
+
+/* Service management and contextual attendance picker */
+.catalog-dialog{width:min(100%,650px);max-height:calc(100dvh - 32px);min-height:0}
+.catalog-overlay{padding:16px;box-sizing:border-box}
+.catalog-dialog-header{flex-shrink:0;padding:20px 24px 16px;gap:16px}
+.catalog-dialog-header h2{font-size:23px}
+.catalog-form{min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.catalog-form-grid{padding:20px 24px;overflow-y:auto;min-height:0;gap:14px}
+.catalog-form-grid label{min-width:0;gap:6px}
+.catalog-form-grid label .catalog-field-title{display:inline-flex;align-items:baseline;gap:4px;color:#526b81}
+.catalog-field-title em{font-style:normal;color:#cc4545}
+.catalog-form-grid input,.catalog-form-grid select,.catalog-form-grid textarea{box-sizing:border-box;min-width:0;font-weight:500;padding:10px 12px}
+.catalog-form-grid input:focus,.catalog-form-grid select:focus,.catalog-form-grid textarea:focus,.attendance-service-input:focus-within{outline:2px solid #25875455;outline-offset:1px}
+.catalog-form .catalog-source,.catalog-form>.notice{margin:8px 24px}
+.catalog-dialog-actions{flex-shrink:0;margin:0;padding:14px 24px;background:#fff}
+.catalog-row-actions{display:flex;gap:6px;align-items:center}
+.catalog-remove{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid #efcdcd;border-radius:8px;background:white;color:#b33b3b;font-weight:800;cursor:pointer}
+.catalog-remove:hover{background:#fff2f2}
+.catalog-row-actions button:disabled{opacity:.5;cursor:wait}
+.attendance-service-picker{display:flex;flex-direction:column;gap:7px;min-width:0}
+.attendance-service-input{display:flex;align-items:center;gap:10px;border:1px solid #dce5ef;border-radius:10px;padding:0 12px;color:#75899e;background:white}
+.attendance-service-input input{border:0;outline:none;padding:10px 0;min-width:0;flex:1;font-weight:500}
+.attendance-service-input button{display:grid;place-items:center;background:none;border:0;color:#65819b;padding:6px;cursor:pointer}
+.attendance-service-results{border:1px solid #dce5ef;border-radius:10px;max-height:210px;overflow-y:auto;background:#fff}
+.attendance-service-results p{margin:0;padding:12px;color:#71879b;font-size:12px}
+.attendance-service-option,.attendance-service-create{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:12px;border:0;border-bottom:1px solid #e7eef5;background:#fff;color:#254765;cursor:pointer;font:inherit}
+.attendance-service-option:last-child,.attendance-service-create:last-child{border-bottom:0}
+.attendance-service-option:hover,.attendance-service-option:focus-visible{background:#edf6fb}
+.attendance-service-option span{min-width:0;overflow-wrap:anywhere}
+.attendance-service-option small{display:block;margin-top:3px;color:#71879b}
+.attendance-service-option strong{color:var(--green);white-space:nowrap}
+.attendance-service-create{justify-content:flex-start;color:var(--green);font-weight:800;background:#f2faf5;overflow-wrap:anywhere}
+@media(max-width:600px){.catalog-dialog-header,.catalog-form-grid,.catalog-dialog-actions{padding:14px 16px}.catalog-form-grid{grid-template-columns:1fr}.catalog-dialog-actions button{flex:1;white-space:normal}.catalog-form .catalog-source,.catalog-form>.notice{margin:6px 16px}}

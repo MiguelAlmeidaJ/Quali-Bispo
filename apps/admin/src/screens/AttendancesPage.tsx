@@ -36,7 +36,9 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
  const [serviceId,setServiceId]=useState("");
  const [serviceSearch,setServiceSearch]=useState("");
  const [quick,setQuick]=useState(false);
- const filteredServices=options.services.filter(s=>s.id===serviceId||[s.name,s.group,s.category].some(v=>v.toLocaleLowerCase("pt-BR").includes(serviceSearch.trim().toLocaleLowerCase("pt-BR"))));
+ const [serviceOpen,setServiceOpen]=useState(false);
+ const normalize=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
+ const filteredServices=options.services.filter(s=>[s.name,s.group,s.category].some(v=>normalize(v).includes(normalize(serviceSearch))));
  const [dateValue,setDateValue]=useState(new Date().toISOString().slice(0,10));
  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
  const service=options.services.find(item=>item.id===serviceId);
@@ -51,14 +53,15 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
  },[query]);
  useEffect(()=>{
   const previous=document.body.style.overflow;document.body.style.overflow="hidden";
-  const key=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy&&!quick)onClose();};
+  const key=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy&&!quick){if(serviceOpen)setServiceOpen(false);else onClose();}};
   window.addEventListener("keydown",key);
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",key);};
- },[busy,onClose,quick]);
+ },[busy,onClose,quick,serviceOpen]);
  async function submit(event:React.FormEvent){
   event.preventDefault();setError("");
   const selected=customers.find(item=>item.id===customerId)||
    (initialCustomer?.id===customerId?initialCustomer:null);
+  if(!service){setError("Selecione um serviço do catálogo.");return;}
   if(!selected){setError("Selecione um cliente na pesquisa.");return;}
   if(selected.status!=="PAID"){setError("O cliente precisa estar com situação Pago para registrar um atendimento.");return;}
   setBusy(true);
@@ -69,7 +72,7 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
   }catch(err){setError(err instanceof Error?err.message:"Não foi possível registrar");}
   finally{setBusy(false);}
  }
- if(quick)return <CatalogModal item={null} quick onClose={()=>setQuick(false)} onSaved={saved=>{onServiceCreated(saved);setServiceId(saved.id);setServiceSearch("");}}/>;
+ if(quick)return <CatalogModal item={null} quick initialName={serviceSearch.trim()} onClose={()=>setQuick(false)} onSaved={saved=>{onServiceCreated(saved);setServiceId(saved.id);setServiceSearch(saved.name);setServiceOpen(false);}}/>;
  return <div className="attendance-modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
   <section role="dialog" aria-modal="true" aria-labelledby="attendance-modal-title" className="attendance-modal">
    <header><div><small>REDE QUALI</small><h2 id="attendance-modal-title">Novo atendimento</h2>
@@ -95,10 +98,15 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onSe
      </select></label>
      <label><span className="attendance-label-title">Data do atendimento <em>*</em></span><input required type="date" value={dateValue}
       max={new Date().toISOString().slice(0,10)} onChange={e=>setDateValue(e.target.value)}/></label>
-     <label className="wide"><span className="attendance-label-title">Serviço / procedimento <em>*</em></span><input aria-label="Buscar serviço ou procedimento" placeholder="Buscar por nome ou especialidade" value={serviceSearch} onChange={e=>setServiceSearch(e.target.value)}/><select required value={serviceId} onChange={e=>setServiceId(e.target.value)}>
-      <option value="">Selecione um procedimento do catálogo</option>{filteredServices.map(s=><option key={s.id} value={s.id}>{s.name} — {money(s.qualiPriceCents)}</option>)}
-     </select>{filteredServices.length===0&&<small>Nenhum procedimento encontrado.</small>}</label>
-     {canCreate&&<button type="button" className="attendance-new wide" disabled={busy} onClick={()=>setQuick(true)}><FiPlus/> Cadastrar serviço / procedimento</button>}
+     <div className="wide attendance-service-picker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setServiceOpen(false);}}>
+      <label htmlFor="attendance-service-search"><span className="attendance-label-title">Serviço / procedimento <em>*</em></span></label>
+      <div className="attendance-service-input"><FiSearch aria-hidden="true"/><input id="attendance-service-search" autoComplete="off" placeholder="Digite o nome do serviço ou procedimento" value={serviceSearch} onFocus={()=>setServiceOpen(true)} onChange={e=>{setServiceSearch(e.target.value);setServiceId("");setServiceOpen(true);}} onKeyDown={e=>{if(e.key==="Enter"&&serviceOpen){e.preventDefault();}}} disabled={busy}/>{serviceSearch&&<button type="button" aria-label="Limpar serviço" onClick={()=>{setServiceSearch("");setServiceId("");setServiceOpen(true);}}><FiX/></button>}</div>
+      {serviceOpen&&<div className="attendance-service-results" aria-label="Resultados de serviços">
+       {filteredServices.slice(0,50).map(item=><button type="button" key={item.id} className="attendance-service-option" onClick={()=>{setServiceId(item.id);setServiceSearch(item.name);setServiceOpen(false);}}><span><b>{item.name}</b><small>{item.group} · {item.category}</small></span><strong>{money(item.qualiPriceCents)}</strong></button>)}
+       {filteredServices.length>50&&<p>Digite mais caracteres para refinar a busca.</p>}
+       {filteredServices.length===0&&<><p>Nenhum serviço encontrado.</p>{canCreate&&serviceSearch.trim().length>=2&&<button type="button" className="attendance-service-create" onClick={()=>{setServiceOpen(false);setQuick(true);}}><FiPlus/> Criar “{serviceSearch.trim()}”</button>}</>}
+      </div>}
+     </div>
     </div>
     {service&&<div className="attendance-prices"><span>Valor cheio: <del>{money(service.normalPriceCents)}</del></span>
      <span>Valor Quali: <strong>{money(service.qualiPriceCents)}</strong></span>
