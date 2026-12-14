@@ -1,13 +1,13 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {FiEdit2,FiPlus,FiSearch,FiX} from "react-icons/fi";
+import {FiEdit2,FiPlus,FiSearch,FiX,FiTrash2,FiRefreshCw} from "react-icons/fi";
 import {catalogApi} from "../lib/catalogApi";
 import {blankCatalogItem,categories,money,moneyInput,toCents,type CatalogCategory,type CatalogInput,type CatalogItem} from "../types/catalog";
 
-export function CatalogModal({item,onClose,onSaved,quick=false}:{item:CatalogItem|null;onClose:()=>void;onSaved:(saved:CatalogItem)=>void|Promise<void>;quick?:boolean}){
+export function CatalogModal({item,onClose,onSaved,quick=false,initialName=""}:{item:CatalogItem|null;onClose:()=>void;onSaved:(saved:CatalogItem)=>void|Promise<void>;quick?:boolean;initialName?:string}){
  const initial=item?{name:item.name,category:item.category,group:item.group,professional:item.professional,
   notes:item.notes,normalPriceCents:item.normalPriceCents,qualiPriceCents:item.qualiPriceCents,active:item.active
- }:{...blankCatalogItem};
+ }:{...blankCatalogItem,name:initialName,group:""};
  const [form,setForm]=useState<CatalogInput>(initial);
  const [normal,setNormal]=useState(moneyInput(initial.normalPriceCents));
  const [quali,setQuali]=useState(moneyInput(initial.qualiPriceCents));
@@ -38,15 +38,15 @@ export function CatalogModal({item,onClose,onSaved,quick=false}:{item:CatalogIte
     <button type="button" onClick={onClose} aria-label="Fechar" disabled={saving}><FiX size={21}/></button></header>
    <form onSubmit={save} className="catalog-form">
     <div className="catalog-form-grid">
-     <label className="wide">Nome do procedimento <span>*</span><input required maxLength={200} value={form.name} onChange={e=>update("name",e.target.value)}/></label>
-     <label>Categoria <span>*</span><select value={form.category} onChange={e=>update("category",e.target.value as CatalogCategory)}>
+     <label className="wide"><span className="catalog-field-title">Nome do procedimento <em>*</em></span><input required maxLength={200} value={form.name} onChange={e=>update("name",e.target.value)} placeholder="Ex.: Consulta clínica" autoFocus/></label>
+     <label><span className="catalog-field-title">Categoria <em>*</em></span><select value={form.category} onChange={e=>update("category",e.target.value as CatalogCategory)}>
       {(Object.entries(categories) as [CatalogCategory,string][]).map(([value,label])=><option value={value} key={value}>{label}</option>)}
      </select></label>
-     <label>Grupo / especialidade <span>*</span><input required maxLength={120} value={form.group} onChange={e=>update("group",e.target.value)}/></label>
+     <label><span className="catalog-field-title">Grupo / especialidade <em>*</em></span><input required maxLength={120} value={form.group} onChange={e=>update("group",e.target.value)} placeholder="Ex.: Clínica geral"/></label>
      <label className="wide">Profissional / responsável<input maxLength={180} value={form.professional||""} onChange={e=>update("professional",e.target.value||null)}/></label>
-     <label>Valor normal (R$) <span>*</span><input required inputMode="decimal" value={normal} onChange={e=>setNormal(e.target.value)} placeholder="120,00"/></label>
-     <label>Valor Quali (R$) <span>*</span><input required inputMode="decimal" value={quali} onChange={e=>setQuali(e.target.value)} placeholder="65,00"/></label>
-     <label className="wide">Observações<textarea rows={3} maxLength={600} value={form.notes||""} onChange={e=>update("notes",e.target.value||null)} placeholder="Ex.: faixa etária, condições do procedimento..."/></label>
+     <label><span className="catalog-field-title">Valor normal (R$) <em>*</em></span><input required inputMode="decimal" value={normal} onChange={e=>setNormal(e.target.value)} placeholder="120,00"/></label>
+     <label><span className="catalog-field-title">Valor Quali (R$) <em>*</em></span><input required inputMode="decimal" value={quali} onChange={e=>setQuali(e.target.value)} placeholder="65,00"/></label>
+     <label className="wide">Observações<textarea rows={2} maxLength={600} value={form.notes||""} onChange={e=>update("notes",e.target.value||null)} placeholder="Ex.: faixa etária, condições do procedimento..."/></label>
      {!quick&&<label className="catalog-check wide"><input type="checkbox" checked={form.active} onChange={e=>update("active",e.target.checked)}/><span>Disponível no Clube Quali</span></label>}
     </div>
     {item?.sourceDocument&&<p className="catalog-source">Origem: {item.sourceDocument}</p>}
@@ -62,6 +62,14 @@ export function CatalogPage({readonly=false}:{readonly?:boolean}){
  const [search,setSearch]=useState(""),[category,setCategory]=useState(""),[status,setStatus]=useState("active");
  const [modal,setModal]=useState<{open:boolean;item:CatalogItem|null}>({open:false,item:null});
  const [page,setPage]=useState(1);
+ const [changing,setChanging]=useState<string|null>(null);
+ async function toggleItem(item:CatalogItem){
+  if(changing)return;
+  if(item.active&&!window.confirm(`Excluir "${item.name}" do catálogo ativo? O histórico de atendimentos será preservado.`))return;
+  setChanging(item.id);setError("");
+  try{const updated=await catalogApi.update(item.id,{name:item.name,category:item.category,group:item.group,professional:item.professional,notes:item.notes,normalPriceCents:item.normalPriceCents,qualiPriceCents:item.qualiPriceCents,active:!item.active});setItems(previous=>previous.map(x=>x.id===updated.id?updated:x));}
+  catch(err){setError(err instanceof Error?err.message:"Não foi possível alterar o serviço");}finally{setChanging(null);}
+ }
  const pageSize=20;
  async function load(){try{setItems(await catalogApi.list());setError("");}catch(e){setError(e instanceof Error?e.message:"Erro ao buscar procedimentos");}finally{setLoading(false);}}
  useEffect(()=>{void load()},[]);
@@ -89,7 +97,7 @@ export function CatalogPage({readonly=false}:{readonly?:boolean}){
   {error&&<p className="notice error" role="alert">{error}</p>}
   {loading?<p className="catalog-empty">Carregando catálogo...</p>:filtered.length===0?<p className="catalog-empty">Nenhum procedimento encontrado.</p>:
   <div className="catalog-scroll"><table className="catalog-table"><thead><tr><th>PROCEDIMENTO</th><th>CATEGORIA / GRUPO</th><th>VALOR NORMAL</th><th>VALOR QUALI</th><th>DESCONTO</th><th>STATUS</th>{!readonly&&<th>AÇÕES</th>}</tr></thead>
-   <tbody>{displayed.map(item=><tr key={item.id}><td><b>{item.name}</b>{item.professional&&<small>{item.professional}</small>}{item.notes&&<small title={item.notes}>ⓘ {item.notes}</small>}</td><td>{categories[item.category]}<small>{item.group}</small></td><td>{money(item.normalPriceCents)}</td><td className="catalog-price">{money(item.qualiPriceCents)}</td><td>{Math.round((1-item.qualiPriceCents/item.normalPriceCents)*100)}%</td><td><span className={item.active?"catalog-active":"catalog-inactive"}>{item.active?"Ativo":"Inativo"}</span></td>{!readonly&&<td><button className="catalog-edit" onClick={()=>setModal({open:true,item})} type="button"><FiEdit2/> Editar</button></td>}</tr>)}</tbody>
+   <tbody>{displayed.map(item=><tr key={item.id}><td><b>{item.name}</b>{item.professional&&<small>{item.professional}</small>}{item.notes&&<small title={item.notes}>ⓘ {item.notes}</small>}</td><td>{categories[item.category]}<small>{item.group}</small></td><td>{money(item.normalPriceCents)}</td><td className="catalog-price">{money(item.qualiPriceCents)}</td><td>{Math.round((1-item.qualiPriceCents/item.normalPriceCents)*100)}%</td><td><span className={item.active?"catalog-active":"catalog-inactive"}>{item.active?"Ativo":"Inativo"}</span></td>{!readonly&&<td><div className="catalog-row-actions"><button className="catalog-edit" onClick={()=>setModal({open:true,item})} type="button"><FiEdit2/> Editar</button><button type="button" className={item.active?"catalog-remove":"catalog-edit"} disabled={!!changing} onClick={()=>void toggleItem(item)}>{item.active?<FiTrash2/>:<FiRefreshCw/>}{item.active?"Excluir":"Reativar"}</button></div></td>}</tr>)}</tbody>
   </table></div>}
   <footer className="catalog-footer catalog-pagination"><span>{filtered.length===0?"Nenhum registro":`Exibindo ${(currentPage-1)*pageSize+1}–${Math.min(currentPage*pageSize,filtered.length)} de ${filtered.length} registros`} · 20 por página</span><nav aria-label="Paginação da tabela de valores"><button type="button" disabled={currentPage===1||loading} onClick={()=>setPage(p=>Math.max(1,p-1))}>Anterior</button><span>Página {currentPage} de {totalPages}</span><button type="button" disabled={currentPage===totalPages||loading} onClick={()=>setPage(p=>Math.min(totalPages,p+1))}>Próxima</button></nav></footer></div>
   {!readonly&&modal.open&&<CatalogModal item={modal.item} onClose={()=>setModal({open:false,item:null})} onSaved={load}/>}
