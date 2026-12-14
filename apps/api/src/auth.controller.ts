@@ -102,8 +102,8 @@ export class AdminController {
         select:{id:true,name:true,status:true,benefitActive:true,planType:true,cpfLast4:true,
          partner:{select:{name:true}}},take:20}),
       db.cardDependent.findMany({where:{cpfHash},
-        select:{id:true,name:true,benefitActive:true,
-         customer:{select:{id:true,benefitActive:true,status:true,planType:true}}},take:20}),
+        select:{id:true,name:true,cpfLast4:true,benefitActive:true,
+         customer:{select:{id:true,name:true,benefitActive:true,status:true,planType:true,cpfValid:true,cpfConflict:true,partner:{select:{name:true}}}}},take:20}),
     ]);
     const activeCustomers=financial.filter(item=>item.benefitActive);
     const customer=activeCustomers.length===1?activeCustomers[0]:
@@ -113,7 +113,7 @@ export class AdminController {
       activeDependents.length===0&&dependent.length===1?dependent[0]:null;
     const found=!!beneficiary||!!customer||!!child;
     const eligible=customer?customer.benefitActive&&customer.status==="PAID":
-      child?child.benefitActive&&child.customer.benefitActive&&child.customer.status==="PAID":beneficiary?.status==="ACTIVE";
+      child?child.benefitActive&&child.customer.benefitActive&&child.customer.cpfValid&&!child.customer.cpfConflict&&child.customer.status==="PAID":beneficiary?.status==="ACTIVE";
     const matchedCustomer=customer;
     await db.auditLog.create({data:{
       actorId:user.id,action:"CPF_LOOKUP",entityType:customer?"FinanceCustomer":child?"CardDependent":beneficiary?"Beneficiary":"FinanceCustomer",
@@ -127,7 +127,7 @@ export class AdminController {
         child?{name:child.name,status:eligible?"ACTIVE":"OVERDUE",plan:child.customer.planType}:
         customer?{name:customer.name,status:eligible?"ACTIVE":"OVERDUE",plan:customer.planType}:null,
       customer:matchedCustomer?{id:customer!.id,name:customer!.name,status:customer!.status,cpfLast4:customer!.cpfLast4,
-        plan:customer!.planType,unit:customer!.partner?.name??null}:null,
+        plan:customer!.planType,unit:customer!.partner?.name??null}:child?{id:child.customer.id,dependentId:child.id,holderName:child.customer.name,name:child.name,status:child.customer.status,cpfLast4:child.cpfLast4,plan:child.customer.planType,unit:child.customer.partner?.name??null}:null,
       message:!found?"CPF não encontrado no cadastro.":eligible?"Acesso liberado.":"Cadastro localizado, mas benefício não liberado. Verifique cancelamento ou situação financeira.",
     };
   }
