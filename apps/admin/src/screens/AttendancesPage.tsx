@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {FiDownload,FiPlus,FiSearch,FiX} from "react-icons/fi";
 import type {User} from "../types/admin";
+import {CatalogModal} from "./CatalogPage";
 
 type Partner={id:string;name:string};
 type Service={id:string;name:string;category:string;group:string;normalPriceCents:number;qualiPriceCents:number};
@@ -25,14 +26,17 @@ async function read<T>(url:string,init?:RequestInit):Promise<T>{
  if(!r.ok)throw new Error(Array.isArray(result.message)?result.message.join(", "):result.message||result.error||"Falha de conexão");
  return result as T;
 }
-function AttendanceModal({options,onClose,onSaved,initialCustomer}:{
- options:Options;onClose:()=>void;onSaved:()=>Promise<void>;initialCustomer?:Customer|null;
+function AttendanceModal({options,onClose,onSaved,initialCustomer,canCreate,onServiceCreated}:{
+ options:Options;onClose:()=>void;onSaved:()=>Promise<void>;initialCustomer?:Customer|null;canCreate:boolean;onServiceCreated:(service:Service)=>void;
 }){
  const [query,setQuery]=useState(initialCustomer?.name||"");
  const [customers,setCustomers]=useState<Customer[]>(initialCustomer?[initialCustomer]:[]);
  const [customerId,setCustomerId]=useState(initialCustomer?.id||"");
  const [partnerId,setPartnerId]=useState(options.userPartnerId||options.partners[0]?.id||"");
  const [serviceId,setServiceId]=useState("");
+ const [serviceSearch,setServiceSearch]=useState("");
+ const [quick,setQuick]=useState(false);
+ const filteredServices=options.services.filter(s=>s.id===serviceId||[s.name,s.group,s.category].some(v=>v.toLocaleLowerCase("pt-BR").includes(serviceSearch.trim().toLocaleLowerCase("pt-BR"))));
  const [dateValue,setDateValue]=useState(new Date().toISOString().slice(0,10));
  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
  const service=options.services.find(item=>item.id===serviceId);
@@ -47,10 +51,10 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer}:{
  },[query]);
  useEffect(()=>{
   const previous=document.body.style.overflow;document.body.style.overflow="hidden";
-  const key=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy)onClose();};
+  const key=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy&&!quick)onClose();};
   window.addEventListener("keydown",key);
   return()=>{document.body.style.overflow=previous;window.removeEventListener("keydown",key);};
- },[busy,onClose]);
+ },[busy,onClose,quick]);
  async function submit(event:React.FormEvent){
   event.preventDefault();setError("");
   const selected=customers.find(item=>item.id===customerId)||
@@ -65,6 +69,7 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer}:{
   }catch(err){setError(err instanceof Error?err.message:"Não foi possível registrar");}
   finally{setBusy(false);}
  }
+ if(quick)return <CatalogModal item={null} quick onClose={()=>setQuick(false)} onSaved={saved=>{onServiceCreated(saved);setServiceId(saved.id);setServiceSearch("");}}/>;
  return <div className="attendance-modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
   <section role="dialog" aria-modal="true" aria-labelledby="attendance-modal-title" className="attendance-modal">
    <header><div><small>REDE QUALI</small><h2 id="attendance-modal-title">Novo atendimento</h2>
@@ -90,9 +95,10 @@ function AttendanceModal({options,onClose,onSaved,initialCustomer}:{
      </select></label>
      <label><span className="attendance-label-title">Data do atendimento <em>*</em></span><input required type="date" value={dateValue}
       max={new Date().toISOString().slice(0,10)} onChange={e=>setDateValue(e.target.value)}/></label>
-     <label className="wide"><span className="attendance-label-title">Serviço / procedimento <em>*</em></span><select required value={serviceId} onChange={e=>setServiceId(e.target.value)}>
-      <option value="">Selecione um procedimento do catálogo</option>{options.services.map(s=><option key={s.id} value={s.id}>{s.name} — {money(s.qualiPriceCents)}</option>)}
-     </select></label>
+     <label className="wide"><span className="attendance-label-title">Serviço / procedimento <em>*</em></span><input aria-label="Buscar serviço ou procedimento" placeholder="Buscar por nome ou especialidade" value={serviceSearch} onChange={e=>setServiceSearch(e.target.value)}/><select required value={serviceId} onChange={e=>setServiceId(e.target.value)}>
+      <option value="">Selecione um procedimento do catálogo</option>{filteredServices.map(s=><option key={s.id} value={s.id}>{s.name} — {money(s.qualiPriceCents)}</option>)}
+     </select>{filteredServices.length===0&&<small>Nenhum procedimento encontrado.</small>}</label>
+     {canCreate&&<button type="button" className="attendance-new wide" disabled={busy} onClick={()=>setQuick(true)}><FiPlus/> Cadastrar serviço / procedimento</button>}
     </div>
     {service&&<div className="attendance-prices"><span>Valor cheio: <del>{money(service.normalPriceCents)}</del></span>
      <span>Valor Quali: <strong>{money(service.qualiPriceCents)}</strong></span>
@@ -166,7 +172,7 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
   <div className="attendance-heading"><div><h1>Atendimentos</h1><p>Uso dos benefícios na rede credenciada</p></div>
    <div className="attendance-heading-actions">
     <button className="attendance-export" type="button" disabled={exporting||!result?.total} onClick={()=>void exportCsv()}><FiDownload/> {exporting?"Exportando...":"Exportar CSV"}</button>
-    <button className="attendance-new" type="button" disabled={!options?.partners.length||!options.services.length} onClick={()=>{setInitialCustomer(null);setModal(true);}}><FiPlus/> Novo atendimento</button>
+    <button className="attendance-new" type="button" disabled={!options?.partners.length||(isPartner&&!options.services.length)} onClick={()=>{setInitialCustomer(null);setModal(true);}}><FiPlus/> Novo atendimento</button>
    </div>
   </div>
   <div className="attendance-filters">
@@ -201,6 +207,6 @@ export function AttendancesPage({user,preselectedCustomer,onPrefillConsumed}:{us
    <span>Economia aos associados <b className="attendance-green">{money(summary?.savingsCents||0)}</b></span>
    <span>Consultas (contam no limite) <b>{summary?.consultations||0}</b></span>
   </div>
-  {modal&&options&&<AttendanceModal options={options} onClose={()=>{setModal(false);setInitialCustomer(null);}} onSaved={refresh} initialCustomer={initialCustomer}/>}
+  {modal&&options&&<AttendanceModal options={options} canCreate={!isPartner} onServiceCreated={service=>setOptions(previous=>previous?{...previous,services:[...previous.services.filter(s=>s.id!==service.id),service]}:previous)} onClose={()=>{setModal(false);setInitialCustomer(null);}} onSaved={refresh} initialCustomer={initialCustomer}/>}
  </div>;
 }

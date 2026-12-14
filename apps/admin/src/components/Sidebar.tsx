@@ -95,9 +95,9 @@ export function Sidebar({
                 <button type="button" onClick={() => navigate(item.view)}
                   className={`sidebar-link ${view === item.view ? "active" : ""}`}
                   aria-current={view === item.view ? "page" : undefined}
-                  title={collapsed ? item.label : undefined}>
+                  title={collapsed ? (item.view==="pricing"&&user.role!=="PARTNER"?"Serviços e procedimentos":item.label) : undefined}>
                   <Icon className="sidebar-icon" aria-hidden="true" size={19} />
-                  <span className="sidebar-label">{item.label}</span>
+                  <span className="sidebar-label">{item.view==="pricing"&&user.role!=="PARTNER"?"Serviços e procedimentos":item.label}</span>
                 </button>
               </div>
             );
