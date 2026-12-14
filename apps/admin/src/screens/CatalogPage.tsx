@@ -4,7 +4,7 @@ import {FiEdit2,FiPlus,FiSearch,FiX} from "react-icons/fi";
 import {catalogApi} from "../lib/catalogApi";
 import {blankCatalogItem,categories,money,moneyInput,toCents,type CatalogCategory,type CatalogInput,type CatalogItem} from "../types/catalog";
 
-function CatalogModal({item,onClose,onSaved}:{item:CatalogItem|null;onClose:()=>void;onSaved:()=>Promise<void>}){
+export function CatalogModal({item,onClose,onSaved,quick=false}:{item:CatalogItem|null;onClose:()=>void;onSaved:(saved:CatalogItem)=>void|Promise<void>;quick?:boolean}){
  const initial=item?{name:item.name,category:item.category,group:item.group,professional:item.professional,
   notes:item.notes,normalPriceCents:item.normalPriceCents,qualiPriceCents:item.qualiPriceCents,active:item.active
  }:{...blankCatalogItem};
@@ -28,13 +28,13 @@ function CatalogModal({item,onClose,onSaved}:{item:CatalogItem|null;onClose:()=>
   setSaving(true);
   try{
    const input={...form,normalPriceCents:normalCents,qualiPriceCents:qualiCents};
-   if(item)await catalogApi.update(item.id,input);else await catalogApi.create(input);
-   await onSaved();onClose();
+   const saved=item?await catalogApi.update(item.id,input):await catalogApi.create(input);
+   await onSaved(saved);onClose();
   }catch(err){setError(err instanceof Error?err.message:"Não foi possível salvar");}finally{setSaving(false);}
  }
  return <div className="catalog-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)onClose()}}>
   <section className="catalog-dialog" role="dialog" aria-modal="true" aria-labelledby="catalog-title">
-   <header className="catalog-dialog-header"><div><small>TABELA DE VALORES</small><h2 id="catalog-title">{item?"Editar procedimento":"Novo procedimento"}</h2><p>Preços em reais, registrados com precisão de centavos.</p></div>
+   <header className="catalog-dialog-header"><div><small>{quick?"CADASTRO RÁPIDO":"SERVIÇOS E PROCEDIMENTOS"}</small><h2 id="catalog-title">{item?"Editar procedimento":"Novo procedimento"}</h2><p>Preços em reais, registrados com precisão de centavos.</p></div>
     <button type="button" onClick={onClose} aria-label="Fechar" disabled={saving}><FiX size={21}/></button></header>
    <form onSubmit={save} className="catalog-form">
     <div className="catalog-form-grid">
@@ -47,7 +47,7 @@ function CatalogModal({item,onClose,onSaved}:{item:CatalogItem|null;onClose:()=>
      <label>Valor normal (R$) <span>*</span><input required inputMode="decimal" value={normal} onChange={e=>setNormal(e.target.value)} placeholder="120,00"/></label>
      <label>Valor Quali (R$) <span>*</span><input required inputMode="decimal" value={quali} onChange={e=>setQuali(e.target.value)} placeholder="65,00"/></label>
      <label className="wide">Observações<textarea rows={3} maxLength={600} value={form.notes||""} onChange={e=>update("notes",e.target.value||null)} placeholder="Ex.: faixa etária, condições do procedimento..."/></label>
-     <label className="catalog-check wide"><input type="checkbox" checked={form.active} onChange={e=>update("active",e.target.checked)}/><span>Disponível no Clube Quali</span></label>
+     {!quick&&<label className="catalog-check wide"><input type="checkbox" checked={form.active} onChange={e=>update("active",e.target.checked)}/><span>Disponível no Clube Quali</span></label>}
     </div>
     {item?.sourceDocument&&<p className="catalog-source">Origem: {item.sourceDocument}</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}
@@ -77,7 +77,7 @@ export function CatalogPage({readonly=false}:{readonly?:boolean}){
  const displayed=filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
  function changeFilters(action:()=>void){action();setPage(1);}
  return <div className="catalog-page">
-  <div className="catalog-heading"><div><span>GESTÃO DE PREÇOS</span><h1>Tabela de valores</h1><p>{readonly?"Consulte os procedimentos e preços vigentes da rede Quali.":"Consultas, exames e procedimentos. Alterações aparecem no Clube Quali."}</p></div>
+  <div className="catalog-heading"><div><span>GESTÃO DE PREÇOS</span><h1>{readonly?"Tabela de valores":"Serviços e procedimentos"}</h1><p>{readonly?"Consulte os procedimentos e preços vigentes da rede Quali.":"Consultas, exames e procedimentos. Alterações aparecem no Clube Quali."}</p></div>
    {!readonly&&<button className="catalog-save" type="button" onClick={()=>setModal({open:true,item:null})}><FiPlus size={18}/> Novo procedimento</button>}
   </div>
   <div className="catalog-stats"><article><span>Itens cadastrados</span><b>{items.length}</b></article><article><span>Disponíveis no Clube</span><b>{items.filter(x=>x.active).length}</b></article><article><span>Categorias</span><b>{new Set(items.map(x=>x.category)).size}</b></article></div>
