@@ -22,7 +22,7 @@ async function staff(header?:string){
  return user;
 }
 const selection={
- id:true,customerId:true,partnerId:true,catalogItemId:true,serviceName:true,serviceType:true,
+ id:true,customerId:true,dependentId:true,dependent:{select:{name:true}},partnerId:true,catalogItemId:true,serviceName:true,serviceType:true,
  fullPriceCents:true,chargedCents:true,performedAt:true,voidedAt:true,voidReason:true,
  customer:{select:{name:true}},partner:{select:{name:true}},registeredBy:{select:{name:true,role:true}},
 } as const;
@@ -47,12 +47,14 @@ export class AttendancesController {
   const user=await staff(authorization);
   const q=typeof raw==="string"?raw.trim().slice(0,100):"";
   if(q.length<2)return [];
-  return db.financeCustomer.findMany({
-   where:{name:{contains:q,mode:"insensitive"},cpfValid:true,cpfConflict:false,benefitActive:true,
-    ...(user.role==="PARTNER"?{status:"PAID" as const}:{})},
-   select:{id:true,name:true,status:true,cpfLast4:true,partner:{select:{name:true}}},
-   orderBy:{name:"asc"},take:20,
-  });
+  const eligible={cpfValid:true,cpfConflict:false,benefitActive:true,
+    ...(user.role==="PARTNER"?{status:"PAID" as const}:{})};
+  const [holders,children]=await Promise.all([
+   db.financeCustomer.findMany({where:{...eligible,name:{contains:q,mode:"insensitive"}},select:{id:true,name:true,status:true,cpfLast4:true,partner:{select:{name:true}}},orderBy:{name:"asc"},take:20}),
+   db.cardDependent.findMany({where:{benefitActive:true,customer:eligible,OR:[{name:{contains:q,mode:"insensitive"}},{customer:{name:{contains:q,mode:"insensitive"}}}]},
+    select:{id:true,name:true,cpfLast4:true,customer:{select:{id:true,name:true,status:true,partner:{select:{name:true}}}}},orderBy:{name:"asc"},take:20}),
+  ]);
+  return [...holders.map(h=>({...h,dependentId:null,holderName:null})),...children.map(d=>({id:d.customer.id,dependentId:d.id,name:d.name,cpfLast4:d.cpfLast4,status:d.customer.status,partner:d.customer.partner,holderName:d.customer.name}))].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
  }
 
  @Get()
@@ -67,7 +69,7 @@ export class AttendancesController {
    performedAt:period,voidedAt:null,
    ...(requestedPartner?{partnerId:requestedPartner}:{}),
    ...(serviceType?{serviceType:serviceType.slice(0,35)}:{}),
-   ...(term?{customer:{name:{contains:term,mode:"insensitive" as const}}}:{}),
+   ...(term?{OR:[{customer:{name:{contains:term,mode:"insensitive" as const}}},{dependent:{name:{contains:term,mode:"insensitive" as const}}}]}:{}),
   };
   const page=Math.max(1,Math.min(10000,Number.parseInt(pageInput||"1",10)||1));
   const [items,count,aggregates,consultations]=await Promise.all([
@@ -87,14 +89,17 @@ export class AttendancesController {
   if(!body||typeof body!=="object"||Array.isArray(body))throw new HttpException("Dados inválidos",400);
   const input=body as Record<string,unknown>;
   const customerId=assertUuid(input.customerId,"Cliente");
+  const dependentId=input.dependentId==null?null:assertUuid(input.dependentId,"Dependente");
   const partnerId=assertUuid(input.partnerId,"Unidade");
   const catalogItemId=assertUuid(input.catalogItemId,"Procedimento");
   if(actor.role==="PARTNER"&&partnerId!==actor.partnerId)throw new ForbiddenException("É permitido registrar apenas para a sua unidade.");
-  const [customer,partner,service]=await Promise.all([
+  const [customer,partner,service,dependent]=await Promise.all([
    db.financeCustomer.findUnique({where:{id:customerId},select:{id:true,status:true,cpfValid:true,cpfConflict:true,benefitActive:true,name:true}}),
    db.partner.findUnique({where:{id:partnerId},select:{id:true,active:true}}),
    db.catalogItem.findUnique({where:{id:catalogItemId},select:{id:true,name:true,category:true,active:true,normalPriceCents:true,qualiPriceCents:true}}),
+   dependentId?db.cardDependent.findFirst({where:{id:dependentId,customerId,benefitActive:true},select:{id:true}}):Promise.resolve(null),
   ]);
+  if(dependentId&&!dependent)throw new HttpException("Dependente inativo ou não vinculado ao titular.",403);
   if(!customer)throw new HttpException("Cliente não encontrado.",404);
   if(customer.status!=="PAID"||!customer.benefitActive||!customer.cpfValid||customer.cpfConflict)
    throw new HttpException("Cliente sem acesso confirmado. Revise CPF e situação financeira.",403);
@@ -108,7 +113,7 @@ export class AttendancesController {
   // Os dois preços são congelados no momento do atendimento.
   return db.$transaction(async tx=>{
    const item=await tx.financeAttendance.create({data:{
-    customerId,partnerId,catalogItemId,performedAt,registeredById:actor.id,
+    customerId,dependentId,partnerId,catalogItemId,performedAt,registeredById:actor.id,
     serviceName:service.name,serviceType:service.category,
     fullPriceCents:service.normalPriceCents,chargedCents:service.qualiPriceCents,
    },select:selection});

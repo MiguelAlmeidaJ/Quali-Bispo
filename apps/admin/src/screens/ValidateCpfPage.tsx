@@ -7,12 +7,12 @@ export const formatCpf=(value:string)=>{
   .replace(/(\d{3}\.\d{3}\.\d{3})(\d{1,2})$/,"$1-$2");
 };
 type Lookup={
- found:boolean;eligible:boolean;message:string;source:"finance"|"beneficiary"|null;
+ found:boolean;eligible:boolean;message:string;source:"finance"|"beneficiary"|"dependent"|null;
  beneficiary?:{name:string;status:string;plan:string|null}|null;
- customer?:{id:string;name:string;status:string;plan:string|null;unit:string|null;cpfLast4:string|null}|null;
+ customer?:{id:string;dependentId?:string|null;holderName?:string|null;name:string;status:string;plan:string|null;unit:string|null;cpfLast4:string|null}|null;
 };
 type Validation={id:string;at:string;actor:string;matched:boolean;eligible:boolean;source:string|null};
-type AttendanceCustomer={id:string;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null};
+type AttendanceCustomer={id:string;dependentId?:string|null;holderName?:string|null;name:string;status:string;cpfLast4:string|null;partner:{name:string}|null};
 export function ValidateCpfPage({onCreateAttendance}:{onCreateAttendance?:(customer:AttendanceCustomer)=>void}){
  const [cpf,setCpf]=useState(""),[loading,setLoading]=useState(false);
  const [result,setResult]=useState<Lookup|null>(null),[error,setError]=useState("");
@@ -63,7 +63,7 @@ export function ValidateCpfPage({onCreateAttendance}:{onCreateAttendance?:(custo
     </div>}
     {result.eligible&&result.customer&&onCreateAttendance&&<div className="cpf-attendance-actions">
      <button type="button" className="cpf-create-attendance" onClick={()=>onCreateAttendance({
-      id:result.customer!.id,name:result.customer!.name,status:result.customer!.status,
+      id:result.customer!.id,dependentId:result.customer!.dependentId,holderName:result.customer!.holderName,name:result.customer!.name,status:result.customer!.status,
       cpfLast4:result.customer!.cpfLast4,partner:result.customer!.unit?{name:result.customer!.unit}:null
      })}>Registrar atendimento <span aria-hidden="true">→</span></button>
      <span>O associado será selecionado automaticamente. Escolha a unidade e o procedimento na próxima etapa.</span>

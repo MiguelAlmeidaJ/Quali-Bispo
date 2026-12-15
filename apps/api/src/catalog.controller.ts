@@ -69,7 +69,8 @@ export class AdminCatalogController {
  }
  @Post()
  async create(@Headers("authorization") auth:string|undefined,@Body() data:unknown){
-  const actor=await requireAdmin(auth),input=parseInput(data);
+  const actor=await requireAdmin(auth,true),input=parseInput(data);
+  if(actor.role==="PARTNER"&&!input.active)throw new ForbiddenException("O cadastro rápido deve criar um procedimento ativo.");
   return db.$transaction(async tx=>{
    const record=await tx.catalogItem.create({data:input,select:fields});
    await tx.auditLog.create({data:{actorId:actor.id,action:"CATALOG_ITEM_CREATED",entityType:"CatalogItem",entityId:record.id,metadata:{name:record.name}}});

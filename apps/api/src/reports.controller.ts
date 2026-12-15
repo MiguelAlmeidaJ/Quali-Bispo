@@ -83,12 +83,12 @@ export class ReportsController {
    const where={performedAt:{gte:month.start,lt:month.end},voidedAt:null};
    checkMax(await db.financeAttendance.count({where}));
    const rows=await db.financeAttendance.findMany({where,orderBy:[{performedAt:"desc"},{id:"asc"}],
-    select:{id:true,performedAt:true,customer:{select:{name:true}},partner:{select:{name:true}},
+    select:{id:true,performedAt:true,dependent:{select:{name:true}},customer:{select:{name:true}},partner:{select:{name:true}},
       serviceType:true,serviceName:true,fullPriceCents:true,chargedCents:true,
       registeredBy:{select:{name:true}}},take:MAX_ROWS});
    return csv(["ID","Data","Beneficiário","Tipo","Parceiro","Serviço","Valor cheio (R$)",
     "Cobrado (R$)","Economia (R$)","Registrado por"],
-    rows.map(row=>[row.id,localDate(row.performedAt),row.customer.name,row.serviceType,row.partner.name,
+    rows.map(row=>[row.id,localDate(row.performedAt),row.dependent?.name||row.customer.name,row.serviceType,row.partner.name,
       row.serviceName,money(row.fullPriceCents),money(row.chargedCents),
       money(row.fullPriceCents-row.chargedCents),row.registeredBy.name]));
   }

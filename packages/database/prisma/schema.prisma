@@ -223,6 +223,8 @@ model FinanceAttendance {
   partner          Partner         @relation(fields: [partnerId], references: [id])
   catalogItemId    String          @db.Uuid
   catalogItem      CatalogItem     @relation(fields: [catalogItemId], references: [id])
+  dependentId      String?         @db.Uuid
+  dependent        CardDependent?  @relation(fields: [dependentId], references: [id], onDelete: Restrict)
   serviceName      String
   serviceType      String
   fullPriceCents   Int
@@ -238,6 +240,7 @@ model FinanceAttendance {
   @@index([performedAt, voidedAt])
   @@index([partnerId, performedAt])
   @@index([customerId, performedAt])
+  @@index([dependentId, performedAt])
 }
 
 model CardPlan {
@@ -261,6 +264,7 @@ model CardDependent {
   id          String          @id @default(uuid()) @db.Uuid
   customerId  String          @db.Uuid
   customer    FinanceCustomer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  attendances FinanceAttendance[]
   name        String
   cpfHash     String
   cpfLast4    String
